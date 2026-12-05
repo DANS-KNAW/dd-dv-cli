@@ -61,6 +61,11 @@ import java.util.concurrent.Callable;
 @Slf4j
 @RequiredArgsConstructor
 public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callable<Integer> {
+    // Values of the "status" field in the archival status of a dataset version (see DatasetVersion.ARCHIVAL_STATUS_* in Dataverse)
+    static final String ARCHIVAL_STATUS_PENDING = "pending";
+    static final String ARCHIVAL_STATUS_SUCCESS = "success";
+    static final String ARCHIVAL_STATUS_FAILURE = "failure";
+
     private final DataverseClient dataverseClient;
     private final DatabaseApi dbApi;
     private final ArchivalCopyConfig archivalCopyConfig;
@@ -72,7 +77,8 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
         @ArgGroup(exclusive = false)
         SingleVersionOptions singleVersion;
 
-        @Option(names = { "-i", "--input-file" }, description = "Input CSV file (PID, MAJORVERSION, MINORVERSION). An optional NBN column, as produced by datasets-get-published --include-nbn, is accepted but ignored")
+        @Option(names = { "-i",
+            "--input-file" }, description = "Input CSV file (PID, MAJORVERSION, MINORVERSION). An optional NBN column, as produced by datasets-get-published --include-nbn, is accepted but ignored")
         File inputFile;
     }
 
@@ -90,7 +96,8 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
     @Option(names = { "--force", "-f" }, description = "Force re-archiving of already archived versions")
     private boolean force;
 
-    @Option(names = { "--allow-rearchive-older-versions" }, description = "Allow re-archiving of older versions, even if newer, archived versions exist. Implies --force")
+    @Option(names = {
+        "--allow-rearchive-older-versions" }, description = "Allow re-archiving of older versions, even if newer, archived versions exist. Implies --force")
     private boolean allowRearchiveOlderVersions;
 
     @Option(names = { "--report", "-r" }, description = "Basename of the report containing skipped PIDs", required = true)
@@ -102,7 +109,7 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
     @Data
     @AllArgsConstructor
     @NoArgsConstructor
-    private static class DatasetVersionKey {
+    static class DatasetVersionKey {
         private String pid;
         private int major;
         private int minor;
@@ -114,10 +121,21 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
 
     @Data
     @AllArgsConstructor
-    private static class InternalVersionInfo {
+    static class InternalVersionInfo {
         private int major;
         private int minor;
-        private boolean archived;
+        /**
+         * The "status" field of the archival status of this version, or {@code null} if the version has no archival status.
+         */
+        private String archivalStatus;
+
+        public boolean isArchived() {
+            return ARCHIVAL_STATUS_SUCCESS.equals(archivalStatus);
+        }
+
+        public boolean isArchivedOrBeingArchived() {
+            return ARCHIVAL_STATUS_SUCCESS.equals(archivalStatus) || ARCHIVAL_STATUS_PENDING.equals(archivalStatus);
+        }
     }
 
     @Data
@@ -156,11 +174,13 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
                 if (skippedPids.contains(key.getPid())) {
                     if (pidsToSkipFromFile.contains(key.getPid())) {
                         log.info("Skipping {} {} because it is in the skip-list", key.getPid(), key.getVersionString());
-                        reportWriter.writeRecord(new ReportRecord(key.getPid(), key.getMajor(), key.getMinor(), "SKIPPED", "Skipped because it is in the skip-list"));
+                        reportWriter.writeRecord(
+                            new ReportRecord(key.getPid(), key.getMajor(), key.getMinor(), "SKIPPED", "Skipped because it is in the skip-list"));
                     }
                     else {
                         log.info("Skipping {} {} because a previous version failed or was not archived", key.getPid(), key.getVersionString());
-                        reportWriter.writeRecord(new ReportRecord(key.getPid(), key.getMajor(), key.getMinor(), "ERROR", "Skipped because a previous version of this PID failed or was not archived"));
+                        reportWriter.writeRecord(new ReportRecord(key.getPid(), key.getMajor(), key.getMinor(), "ERROR",
+                            "Skipped because a previous version of this PID failed or was not archived"));
                         failCount++;
                     }
                     continue;
@@ -250,7 +270,8 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
     }
 
     private CloseableIterator<DatasetVersionKey> readCsv(File file) throws IOException {
-        var parser = CSVParser.parse(file, StandardCharsets.UTF_8, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setTrim(true).get());
+        var parser = CSVParser.parse(file, StandardCharsets.UTF_8,
+            CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setTrim(true).get());
         var recordIterator = parser.iterator();
 
         return new CloseableIterator<>() {
@@ -278,7 +299,8 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
 
     private List<String> readPidsToSkip(File file) throws IOException {
         List<String> result = new ArrayList<>();
-        try (var parser = CSVParser.parse(file, StandardCharsets.UTF_8, CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setTrim(true).get())) {
+        try (var parser = CSVParser.parse(file, StandardCharsets.UTF_8,
+            CSVFormat.DEFAULT.builder().setHeader().setSkipHeaderRecord(true).setTrim(true).get())) {
             for (CSVRecord record : parser) {
                 result.add(record.get("PID"));
             }
@@ -289,18 +311,7 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
     private void processVersion(DatasetVersionKey key) throws Exception {
         log.info("Processing {} version {}", key.getPid(), key.getVersionString());
 
-        List<InternalVersionInfo> versions = fetchReleasedAndDeaccessionedVersionsFromDb(key.getPid());
-
-        for (InternalVersionInfo v : versions) {
-            if (isDatasetVersionKeyPrecededBy(key, v) && !v.isArchived()) {
-                String vStr = v.getMajor() + "." + v.getMinor();
-                throw new IllegalStateException("Preceding version " + vStr + " is not archived");
-            }
-            if (isDatasetVersionKeyFollowedBy(key, v) && v.isArchived() && !allowRearchiveOlderVersions) {
-                String vStr = v.getMajor() + "." + v.getMinor();
-                throw new IllegalStateException("Succeeding version " + vStr + " is already archived; refusing to archive " + key.getVersionString());
-            }
-        }
+        checkOtherVersions(key, fetchReleasedAndDeaccessionedVersionsFromDb(key.getPid()), allowRearchiveOlderVersions);
 
         if (force) {
             try {
@@ -320,11 +331,26 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
         waitForArchivalToFinish(key);
     }
 
-    private boolean isDatasetVersionKeyPrecededBy(DatasetVersionKey key, InternalVersionInfo v) {
+    static void checkOtherVersions(DatasetVersionKey key, List<InternalVersionInfo> versions, boolean allowRearchiveOlderVersions) {
+        for (InternalVersionInfo v : versions) {
+            if (isDatasetVersionKeyPrecededBy(key, v) && !v.isArchived()) {
+                String vStr = v.getMajor() + "." + v.getMinor();
+                throw new IllegalStateException("Preceding version " + vStr + " is not archived (archival status: " + v.getArchivalStatus() + ")");
+            }
+            if (isDatasetVersionKeyFollowedBy(key, v) && v.isArchivedOrBeingArchived() && !allowRearchiveOlderVersions) {
+                String vStr = v.getMajor() + "." + v.getMinor();
+                throw new IllegalStateException(
+                    "Succeeding version " + vStr + " is already archived or being archived (archival status: " + v.getArchivalStatus()
+                        + "); refusing to archive " + key.getVersionString());
+            }
+        }
+    }
+
+    private static boolean isDatasetVersionKeyPrecededBy(DatasetVersionKey key, InternalVersionInfo v) {
         return v.getMajor() < key.getMajor() || (v.getMajor() == key.getMajor() && v.getMinor() < key.getMinor());
     }
 
-    private boolean isDatasetVersionKeyFollowedBy(DatasetVersionKey key, InternalVersionInfo v) {
+    private static boolean isDatasetVersionKeyFollowedBy(DatasetVersionKey key, InternalVersionInfo v) {
         return v.getMajor() > key.getMajor() || (v.getMajor() == key.getMajor() && v.getMinor() > key.getMinor());
     }
 
@@ -343,10 +369,30 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
         }
     }
 
-    private boolean isArchived(DatasetVersionKey key) throws IOException {
+    /**
+     * Checks whether the archival of the dataset version has finished successfully. Dataverse returns 200 OK as soon as the version has an archival
+     * status; the actual state is in the "status" field of the response body.
+     *
+     * @param key the dataset version
+     * @return {@code true} if the version was archived successfully, {@code false} if it has no archival status yet or the archival is pending
+     * @throws IllegalStateException if the archival failed or has an unexpected status
+     */
+    boolean isArchived(DatasetVersionKey key) throws IOException {
         try {
-            var response = dataverseClient.dataset(key.getPid()).getArchivalStatus(key.getVersionString());
-            return response.getHttpResponse().getCode() == HttpStatus.SC_OK;
+            var archivalStatus = dataverseClient.dataset(key.getPid()).getArchivalStatus(key.getVersionString()).getData();
+            var status = archivalStatus == null ? null : archivalStatus.getStatus();
+            if (ARCHIVAL_STATUS_SUCCESS.equals(status)) {
+                return true;
+            }
+            if (status == null || ARCHIVAL_STATUS_PENDING.equals(status)) {
+                return false;
+            }
+            var message = archivalStatus.getMessage();
+            if (ARCHIVAL_STATUS_FAILURE.equals(status)) {
+                throw new IllegalStateException("Archival of " + key.getPid() + " version " + key.getVersionString() + " failed: " + message);
+            }
+            throw new IllegalStateException(
+                "Unexpected archival status '" + status + "' for " + key.getPid() + " version " + key.getVersionString() + ": " + message);
         }
         catch (DataverseException e) {
             String message = e.getMessage();
@@ -365,7 +411,7 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
         String query = """
             SELECT dsv.versionnumber      AS MAJORVERSION,
                    dsv.minorversionnumber AS MINORVERSION,
-                   dsv.archivalcopylocation
+                   dsv.archivalcopylocation::json ->> 'status' AS archivalstatus
             FROM datasetversion dsv
                      JOIN dvobject dvo ON dsv.dataset_id = dvo.id
             WHERE dvo.protocol || ':' || dvo.authority || '/' || dvo.identifier = ?
@@ -378,7 +424,7 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
                 return new InternalVersionInfo(
                     rs.getInt("MAJORVERSION"),
                     rs.getInt("MINORVERSION"),
-                    rs.getString("archivalcopylocation") != null
+                    rs.getString("archivalstatus")
                 );
             }
             catch (Exception e) {
