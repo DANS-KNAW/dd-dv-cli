@@ -91,6 +91,28 @@ public class ArchivalStatusCommandsTest {
         return out.toString(StandardCharsets.UTF_8);
     }
 
+    // Commands with a --version option for the dataset version cannot use mixinStandardHelpOptions; check that they still have -h/--help
+
+    @Test
+    void commands_with_version_option_show_help() {
+        for (var helpOption : List.of("--help", "-h")) {
+            for (var command : List.of(
+                new DatasetGetArchivalStatus(client),
+                new DatasetSetArchivalStatus(client),
+                new DatasetDeleteArchivalStatus(client),
+                new DatasetSetVersionNote(client),
+                new DatasetArchiveVersion(client, null, null))) {
+                out.reset();
+
+                var exitCode = new CommandLine(command).execute(helpOption);
+
+                assertThat(exitCode).as(command.getClass().getSimpleName() + " " + helpOption).isZero();
+                assertThat(stdout()).as(command.getClass().getSimpleName()).contains("-h, --help", "--version");
+            }
+        }
+        Mockito.verifyNoInteractions(api);
+    }
+
     // dataset-set-archival-status
 
     @Test

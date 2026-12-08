@@ -27,10 +27,13 @@ import java.util.concurrent.Callable;
     name = "dataset-get-archival-status",
     description =
         "Prints the archival status of a dataset version, or of all released and deaccessioned versions of a dataset, as CSV with the columns "
-            + "version, status and message. The status and message are empty for a version without archival status. Only superusers can do this.",
-    mixinStandardHelpOptions = true
+            + "version, status and message. The status and message are empty for a version without archival status. Only superusers can do this."
 )
 public class DatasetGetArchivalStatus extends AbstractDatasetCmd implements Callable<Integer> {
+
+    // Not mixinStandardHelpOptions: its --version would clash with the --version option for the dataset version, and picocli would then drop -h/--help as well
+    @Option(names = { "-h", "--help" }, usageHelp = true, description = "Show this help message and exit.")
+    private boolean help;
 
     @Option(names = { "--version" }, paramLabel = "<version>",
             description = "Version number (e.g. 1.0) or a tag such as :latest-published or :latest. If not specified, all released and deaccessioned versions are listed.")

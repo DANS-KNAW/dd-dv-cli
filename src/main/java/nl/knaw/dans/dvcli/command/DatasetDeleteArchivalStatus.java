@@ -24,10 +24,13 @@ import java.util.concurrent.Callable;
 
 @Command(
     name = "dataset-delete-archival-status",
-    description = "Deletes the archival status of a dataset version, or of all released and deaccessioned versions of a dataset. Only superusers can do this.",
-    mixinStandardHelpOptions = true
+    description = "Deletes the archival status of a dataset version, or of all released and deaccessioned versions of a dataset. Only superusers can do this."
 )
 public class DatasetDeleteArchivalStatus extends AbstractDatasetCmd implements Callable<Integer> {
+
+    // Not mixinStandardHelpOptions: its --version would clash with the --version option for the dataset version, and picocli would then drop -h/--help as well
+    @Option(names = { "-h", "--help" }, usageHelp = true, description = "Show this help message and exit.")
+    private boolean help;
 
     @ArgGroup(exclusive = true, multiplicity = "1")
     private Target target;

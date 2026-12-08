@@ -56,12 +56,15 @@ import java.util.concurrent.Callable;
 
 @Command(
     name = "dataset-archive-version",
-    description = "Archives a specific dataset version or multiple dataset versions from a CSV file",
-    mixinStandardHelpOptions = true
+    description = "Archives a specific dataset version or multiple dataset versions from a CSV file"
 )
 @Slf4j
 @RequiredArgsConstructor
 public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callable<Integer> {
+    // Not mixinStandardHelpOptions: its --version would clash with the --version option for the dataset version, and picocli would then drop -h/--help as well
+    @Option(names = { "-h", "--help" }, usageHelp = true, description = "Show this help message and exit.")
+    private boolean help;
+
     private final DataverseClient dataverseClient;
     private final DatabaseApi dbApi;
     private final ArchivalCopyConfig archivalCopyConfig;

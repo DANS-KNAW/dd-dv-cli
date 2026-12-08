@@ -32,10 +32,13 @@ import java.util.concurrent.Callable;
 
 @Command(
     name = "dataset-set-archival-status",
-    description = "Sets the archival status of a dataset version. Only superusers can do this.",
-    mixinStandardHelpOptions = true
+    description = "Sets the archival status of a dataset version. Only superusers can do this."
 )
 public class DatasetSetArchivalStatus extends AbstractDatasetCmd implements Callable<Integer> {
+    // Not mixinStandardHelpOptions: its --version would clash with the --version option for the dataset version, and picocli would then drop -h/--help as well
+    @Option(names = { "-h", "--help" }, usageHelp = true, description = "Show this help message and exit.")
+    private boolean help;
+
     private static final String DRAFT = ":draft";
 
     @Spec
