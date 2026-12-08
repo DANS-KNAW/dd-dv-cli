@@ -26,7 +26,7 @@
     </parent>
 
     <artifactId>dd-dv-cli</artifactId>
-    <version>2.10.5-SNAPSHOT</version>
+    <version>2.11.0-SNAPSHOT</version>
 
     <name>DD DV CLI</name>
     <description>Dataverse command-line interface</description>
@@ -43,7 +43,7 @@
     <properties>
         <main-class>nl.knaw.dans.dvcli.DdDvCli</main-class>
         <command-name>dv</command-name>
-        <dans-dataverse-client-lib.version>4.3.0</dans-dataverse-client-lib.version>
+        <dans-dataverse-client-lib.version>4.4.0-SNAPSHOT</dans-dataverse-client-lib.version>
     </properties>
 
     <dependencies>
