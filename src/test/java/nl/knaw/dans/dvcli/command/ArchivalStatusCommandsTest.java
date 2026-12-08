@@ -245,11 +245,12 @@ public class ArchivalStatusCommandsTest {
     }
 
     @Test
-    void get_fails_on_other_errors() throws Exception {
-        Mockito.when(api.getArchivalStatus(anyString())).thenThrow(new DataverseException(403, "Superusers only."));
+    void get_fails_without_output_on_other_errors() throws Exception {
+        Mockito.when(api.getArchivalStatus(anyString())).thenThrow(new DataverseException(404, "Dataset version 1.0 of dataset 2 not found"));
 
         var exitCode = new CommandLine(new DatasetGetArchivalStatus(client)).execute(PID, "--version", "1.0");
 
         assertThat(exitCode).isEqualTo(1);
+        assertThat(stdout()).isEmpty();
     }
 }

@@ -16,10 +16,12 @@
 package nl.knaw.dans.dvcli.command;
 
 import nl.knaw.dans.lib.dataverse.DataverseClient;
+import nl.knaw.dans.lib.dataverse.model.dataset.DatasetArchivalStatus;
 import org.apache.commons.csv.CSVFormat;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
 
@@ -50,11 +52,15 @@ public class DatasetGetArchivalStatus extends AbstractDatasetCmd implements Call
             var versions = version == null
                 ? ArchivalStatuses.findArchivableVersions(api)
                 : List.of(resolveVersion(version));
-            var printer = CSVFormat.DEFAULT.builder().setHeader("version", "status", "message").get().print(System.out);
+            // Collect all rows first, so that nothing is printed if one of the requests fails
+            var rows = new ArrayList<List<String>>();
             for (var v : versions) {
                 var status = ArchivalStatuses.find(api, v);
-                printer.printRecord(v, status.map(s -> s.getStatus()).orElse(""), status.map(s -> s.getMessage()).orElse(""));
+                rows.add(
+                    List.of(v, status.map(DatasetArchivalStatus::getStatus).orElse(""), status.map(DatasetArchivalStatus::getMessage).orElse("")));
             }
+            var printer = CSVFormat.DEFAULT.builder().setHeader("version", "status", "message").get().print(System.out);
+            printer.printRecords(rows);
             printer.flush();
             return 0;
         }
