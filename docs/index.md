@@ -78,13 +78,21 @@ dv dataset-edit-metadata [ --expectedState <state> ] [ --expectInReview { yes | 
    [ --wait-between-rows <wait> ] [ --reports-dir <dir> ] \
    { { --datasetId <databaseIdOrPid> | --pid <pid> | --databaseId <databaseId> } <field>=<value> ... \
    | -i <inputCsv> }
-dv dataset-archive-version [ --skip-pids-from <skipPidsFrom> ] [ --force ] \
-   [ --allow-rearchive-older-versions ] --report <reportBasename> \
-   [ -w <waitBetweenItems> ] { -p <pid> -v <version> | -i <inputFile> }
 dv dataset-update-registration-metadata { -i <inputFile> | <pid> }
 dv dataset-publish [ { --major | --minor | --updatecurrent } ] [ --versionNote <note> ] \
    <databaseIdOrPid>
 dv dataset-set-versionNote [ --version <version> ] <databaseIdOrPid> <versionNote>
+
+# Archiving
+dv dataset-archive-version [ --skip-pids-from <skipPidsFrom> ] [ --force ] \
+   [ --allow-rearchive-older-versions ] --report <reportBasename> \
+   [ -w <waitBetweenItems> ] { -p <pid> -v <version> | -i <inputFile> }
+dv dataset-get-archival-status [ --version <version> ] <databaseIdOrPid>
+dv dataset-set-archival-status --version <version> \
+    --status { pending | success | failure } \
+    { --message | --location } <message> <databaseIdOrPid>
+dv dataset-delete-archival-status { --version <version> | --all-versions } \
+    <databaseIdOrPid>
 
 # Misc management
 dv notifications-truncate [ --user <userId> ] --keep <keep>
@@ -97,3 +105,14 @@ For more information on a subcommand use:
 ```bash
 dv <subcommand> --help
 ```
+
+### Archival status
+
+The archival status of a dataset version consists of a status and a message. The status is `pending`, `success`, `failure` or `obsolete`.
+Dataverse sets `obsolete` itself, when the metadata of an archived version is updated in place, so it cannot be set with
+`dataset-set-archival-status`. If the status is `success`, the message is the location (URL) of the archival copy, which the Dataverse UI shows as a
+link in the versions tab of the dataset. Otherwise, the message describes the status, e.g. the cause of a failure.
+
+Drafts are not archived: `dataset-set-archival-status` does not accept `--version :draft`, and `dataset-get-archival-status` and
+`dataset-delete-archival-status --all-versions` only process the released and deaccessioned versions. Only superusers can get, set or delete the
+archival status.

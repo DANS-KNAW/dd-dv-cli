@@ -24,10 +24,13 @@ import java.util.concurrent.Callable;
 
 @Command(
     name = "dataset-set-versionNote",
-    description = "Sets the version note of a dataset version",
-    mixinStandardHelpOptions = true
+    description = "Sets the version note of a dataset version"
 )
 public class DatasetSetVersionNote extends AbstractDatasetCmd implements Callable<Integer> {
+
+    // Not mixinStandardHelpOptions: its --version would clash with the --version option for the dataset version, and picocli would then drop -h/--help as well
+    @Option(names = { "-h", "--help" }, usageHelp = true, description = "Show this help message and exit.")
+    private boolean help;
 
     @Option(names = { "--version" }, paramLabel = "<version>", defaultValue = ":draft",
             description = "Version number (e.g. 1.0) or a tag such as :draft, :latest or :latest-published (default: ${DEFAULT-VALUE})")

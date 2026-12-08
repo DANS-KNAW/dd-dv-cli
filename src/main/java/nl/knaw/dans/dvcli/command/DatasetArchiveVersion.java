@@ -26,6 +26,7 @@ import nl.knaw.dans.dvcli.config.ArchivalCopyConfig;
 import nl.knaw.dans.lib.dataverse.DatabaseApi;
 import nl.knaw.dans.lib.dataverse.DataverseClient;
 import nl.knaw.dans.lib.dataverse.DataverseException;
+import nl.knaw.dans.lib.dataverse.model.dataset.ArchivalStatus;
 import org.apache.commons.csv.CSVFormat;
 import org.apache.commons.csv.CSVParser;
 import org.apache.commons.csv.CSVPrinter;
@@ -55,16 +56,14 @@ import java.util.concurrent.Callable;
 
 @Command(
     name = "dataset-archive-version",
-    description = "Archives a specific dataset version or multiple dataset versions from a CSV file",
-    mixinStandardHelpOptions = true
+    description = "Archives a specific dataset version or multiple dataset versions from a CSV file"
 )
 @Slf4j
 @RequiredArgsConstructor
 public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callable<Integer> {
-    // Values of the "status" field in the archival status of a dataset version (see DatasetVersion.ARCHIVAL_STATUS_* in Dataverse)
-    static final String ARCHIVAL_STATUS_PENDING = "pending";
-    static final String ARCHIVAL_STATUS_SUCCESS = "success";
-    static final String ARCHIVAL_STATUS_FAILURE = "failure";
+    // Not mixinStandardHelpOptions: its --version would clash with the --version option for the dataset version, and picocli would then drop -h/--help as well
+    @Option(names = { "-h", "--help" }, usageHelp = true, description = "Show this help message and exit.")
+    private boolean help;
 
     private final DataverseClient dataverseClient;
     private final DatabaseApi dbApi;
@@ -130,11 +129,11 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
         private String archivalStatus;
 
         public boolean isArchived() {
-            return ARCHIVAL_STATUS_SUCCESS.equals(archivalStatus);
+            return ArchivalStatus.SUCCESS.getValue().equals(archivalStatus);
         }
 
         public boolean isArchivedOrBeingArchived() {
-            return ARCHIVAL_STATUS_SUCCESS.equals(archivalStatus) || ARCHIVAL_STATUS_PENDING.equals(archivalStatus);
+            return ArchivalStatus.SUCCESS.getValue().equals(archivalStatus) || ArchivalStatus.PENDING.getValue().equals(archivalStatus);
         }
     }
 
@@ -381,14 +380,14 @@ public class DatasetArchiveVersion extends AbstractDatabaseCmd implements Callab
         try {
             var archivalStatus = dataverseClient.dataset(key.getPid()).getArchivalStatus(key.getVersionString()).getData();
             var status = archivalStatus == null ? null : archivalStatus.getStatus();
-            if (ARCHIVAL_STATUS_SUCCESS.equals(status)) {
+            if (ArchivalStatus.SUCCESS.getValue().equals(status)) {
                 return true;
             }
-            if (status == null || ARCHIVAL_STATUS_PENDING.equals(status)) {
+            if (status == null || ArchivalStatus.PENDING.getValue().equals(status)) {
                 return false;
             }
             var message = archivalStatus.getMessage();
-            if (ARCHIVAL_STATUS_FAILURE.equals(status)) {
+            if (ArchivalStatus.FAILURE.getValue().equals(status)) {
                 throw new IllegalStateException("Archival of " + key.getPid() + " version " + key.getVersionString() + " failed: " + message);
             }
             throw new IllegalStateException(
